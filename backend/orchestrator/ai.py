@@ -5,6 +5,7 @@ Handles: diagnosis, fix suggestions, cross-stack correlation
 from __future__ import annotations
 import os, json, logging, time
 from typing import Any
+from core.config_store import get_anthropic_key
 
 log = logging.getLogger(__name__)
 
@@ -73,7 +74,7 @@ def diagnose(
     Returns (diagnosis_text, fixes_list, ai_used).
     Falls back to mock if no API key or call fails.
     """
-    api_key = os.getenv("ANTHROPIC_API_KEY", "")
+    api_key = get_anthropic_key()
     if not api_key:
         return (
             _mock_diagnosis(entity, metric, value, tags, raw),
@@ -145,7 +146,7 @@ Rules:
 
 def correlate(events: list[dict]) -> str:
     """Cross-stack correlation — given N events, find the root cause chain."""
-    api_key = os.getenv("ANTHROPIC_API_KEY", "")
+    api_key = get_anthropic_key()
     if not api_key or len(events) < 2:
         return ""
     try:

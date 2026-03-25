@@ -141,28 +141,6 @@ export function ConfigPanel() {
         </div>
       </div>
 
-      {/* Anthropic API key */}
-      <div style={{ marginBottom: 24 }}>
-        <div className="section-label">AI settings</div>
-        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <label style={{ width: 160, flexShrink: 0, fontSize: 11, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-              Anthropic API key
-            </label>
-            <input
-              type="password"
-              placeholder="sk-ant-… (or set ANTHROPIC_API_KEY env var)"
-              value={values['anthropic_key'] || ''}
-              onChange={e => setValues(v => ({ ...v, anthropic_key: e.target.value }))}
-              style={{ flex: 1 }}
-            />
-          </div>
-          <div style={{ fontSize: 10, color: 'var(--text-dim)', fontFamily: 'var(--font-mono)', padding: '0 4px' }}>
-            Used for AI diagnosis, fix suggestions, and cross-stack correlation. Optional — mock mode used if absent.
-          </div>
-        </div>
-      </div>
-
       {/* Actions */}
       <div style={{ display: 'flex', gap: 10 }}>
         <button className="btn btn-accent" onClick={save} disabled={saving}>

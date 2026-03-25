@@ -7,6 +7,7 @@ import { Sidebar }       from './components/layout/Sidebar'
 import { Topbar }        from './components/layout/Topbar'
 import { DashboardPanel } from './components/dashboard/DashboardPanel'
 import { ConfigPanel }    from './components/config/ConfigPanel'
+import { GlobalSettings } from './components/config/GlobalSettings'
 import { IssueDrawer }   from './components/dashboard/IssueDrawer'
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 10_000 } } })
@@ -33,7 +34,11 @@ function Inner() {
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <Topbar issueCount={issueCount} />
         <main style={{ flex: 1, overflowY: 'auto' }}>
-          {activeView === 'dashboard' ? <DashboardPanel /> : <ConfigPanel />}
+          {activeView === 'global-settings'
+            ? <GlobalSettings />
+            : activeView === 'dashboard'
+              ? <DashboardPanel />
+              : <ConfigPanel />}
         </main>
       </div>
       {drawerIssue && <IssueDrawer />}

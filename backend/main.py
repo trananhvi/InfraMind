@@ -177,6 +177,18 @@ def approve_fix(issue_id: str, body: ApproveBody):
     return {"ok": True, "message": f"Fix '{body.fix}' queued for execution"}
 
 
+# ── Global config (AI settings shared across all stacks) ─────────────────────
+@app.get("/api/global/config")
+def get_global_config():
+    return config_store.get_all_global()
+
+@app.post("/api/global/config")
+def save_global_config(body: dict):
+    for k, v in body.items():
+        config_store.set_global(k, v)
+    return {"ok": True, "message": "Global settings saved"}
+
+
 # ── Run agent manually ────────────────────────────────────────────────────────
 class AgentRunBody(BaseModel):
     stack: str

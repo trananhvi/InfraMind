@@ -33,6 +33,10 @@ export const api = {
   agent: {
     run: (stack: string)                => post<{ok:boolean}>(`/agent/run`, { stack }),
   },
+  global: {
+    config:     ()                                          => get<Record<string,string>>('/global/config'),
+    saveConfig: (d: Record<string, string>)                 => post<{ok:boolean; message:string}>('/global/config', d),
+  },
 }
 
 export function createWebSocket(onEvent: (e: MessageEvent) => void): WebSocket {

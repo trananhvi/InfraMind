@@ -1,6 +1,6 @@
 export type Severity = 'info' | 'warn' | 'critical'
 export type StackId = 'sonic' | 'cisco' | 'linux' | 'k8s' | 'docker'
-export type ViewId  = 'dashboard' | 'config'
+export type ViewId  = 'dashboard' | 'config' | 'global-settings'
 export type ConnStatus = 'connected' | 'disconnected' | 'testing' | 'error'
 
 export interface InfraEvent {

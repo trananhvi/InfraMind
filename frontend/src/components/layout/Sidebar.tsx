@@ -141,12 +141,29 @@ export function Sidebar() {
       <div style={{
         padding: '12px 18px',
         borderTop: '1px solid var(--border)',
-        fontFamily: 'var(--font-mono)',
-        fontSize: 10,
-        color: 'var(--text-dim)',
-        letterSpacing: '.05em',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
       }}>
-        v1.0.0 · CLAUDE SONNET
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-dim)', letterSpacing: '.05em' }}>
+          v1.0.0 · CLAUDE SONNET
+        </span>
+        <button
+          onClick={() => setView('global-settings')}
+          title="Global AI settings"
+          style={{
+            background: activeView === 'global-settings' ? 'var(--bg-hover)' : 'transparent',
+            border: '1px solid var(--border)',
+            borderRadius: 'var(--radius-sm)',
+            color: activeView === 'global-settings' ? 'var(--accent)' : 'var(--text-dim)',
+            cursor: 'pointer',
+            fontSize: 14,
+            padding: '3px 7px',
+            lineHeight: 1,
+          }}
+        >
+          {'⚙'}
+        </button>
       </div>
     </aside>
   )

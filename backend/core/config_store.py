@@ -24,7 +24,38 @@ def init_db() -> None:
                 message  TEXT NOT NULL DEFAULT ''
             )
         """)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS global_config (
+                key   TEXT PRIMARY KEY,
+                value TEXT NOT NULL DEFAULT ''
+            )
+        """)
         c.commit()
+
+
+# ── Global config ────────────────────────────────────────────────────────────
+def get_global(key: str, default: str = "") -> str:
+    with _lock, _conn() as c:
+        row = c.execute("SELECT value FROM global_config WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else default
+
+def set_global(key: str, value: str) -> None:
+    with _lock, _conn() as c:
+        c.execute("""
+            INSERT INTO global_config (key, value) VALUES (?, ?)
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value
+        """, (key, value))
+        c.commit()
+
+def get_all_global() -> dict:
+    with _lock, _conn() as c:
+        rows = c.execute("SELECT key, value FROM global_config").fetchall()
+        return {r["key"]: r["value"] for r in rows}
+
+def get_anthropic_key() -> str:
+    """Return AI key: global config first, then env var fallback."""
+    key = get_global("anthropic_key")
+    return key or os.getenv("ANTHROPIC_API_KEY", "")
 
 def get_config(stack_id: str) -> dict:
     with _lock, _conn() as c:
