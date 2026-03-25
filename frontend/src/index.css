@@ -1,0 +1,151 @@
+/* InfraMind — Industrial terminal aesthetic */
+:root {
+  --bg:        #0a0c0f;
+  --bg-panel:  #0f1217;
+  --bg-card:   #141820;
+  --bg-hover:  #1a2030;
+  --border:    #1e2535;
+  --border-hi: #2a3550;
+
+  --text:      #e2e8f0;
+  --text-muted:#6b7a99;
+  --text-dim:  #3d4a63;
+
+  --accent:    #00d4ff;
+  --accent-dim:#003d4d;
+
+  --ok:        #22c55e;
+  --warn:      #f59e0b;
+  --crit:      #ef4444;
+  --info:      #3b82f6;
+
+  --ok-bg:     #052e16;
+  --warn-bg:   #2d1f00;
+  --crit-bg:   #2d0707;
+  --info-bg:   #0c1a3d;
+
+  --font-ui:   'Inter', sans-serif;
+  --font-head: 'Syne', sans-serif;
+  --font-mono: 'DM Mono', monospace;
+
+  --radius-sm: 4px;
+  --radius:    8px;
+  --radius-lg: 12px;
+
+  --sidebar-w: 220px;
+  --topbar-h:  52px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body, #root {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* scrollbar */
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 2px; }
+
+/* scan-line overlay for terminal feel */
+body::before {
+  content: '';
+  position: fixed; inset: 0; z-index: 9999;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.06) 2px,
+    rgba(0,0,0,0.06) 4px
+  );
+}
+
+button { cursor: pointer; font-family: var(--font-ui); }
+input, select, textarea {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  outline: none;
+  width: 100%;
+  transition: border-color .15s;
+}
+input:focus, select:focus { border-color: var(--accent); }
+
+/* utility */
+.mono { font-family: var(--font-mono); }
+.badge {
+  display: inline-flex; align-items: center;
+  padding: 2px 8px; border-radius: 20px;
+  font-size: 10px; font-weight: 500; letter-spacing: .05em;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+}
+.badge-ok   { background: var(--ok-bg);   color: var(--ok);   border: 1px solid var(--ok); }
+.badge-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); }
+.badge-crit { background: var(--crit-bg); color: var(--crit); border: 1px solid var(--crit); }
+.badge-info { background: var(--info-bg); color: var(--info); border: 1px solid var(--info); }
+.badge-ai   { background: #0d1f2d; color: var(--accent); border: 1px solid var(--accent); }
+
+.dot {
+  display: inline-block;
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.dot-ok   { background: var(--ok);   box-shadow: 0 0 6px var(--ok); }
+.dot-warn { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
+.dot-crit { background: var(--crit); box-shadow: 0 0 6px var(--crit); animation: pulse-crit 1.4s ease-in-out infinite; }
+.dot-dim  { background: var(--text-dim); }
+
+@keyframes pulse-crit {
+  0%, 100% { box-shadow: 0 0 4px var(--crit); }
+  50%       { box-shadow: 0 0 12px var(--crit); }
+}
+
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+
+.section-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 10px;
+}
+
+/* btn */
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hi);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px; font-family: var(--font-ui);
+  transition: all .15s;
+}
+.btn:hover { background: var(--bg-hover); color: var(--text); border-color: var(--border-hi); }
+.btn-accent {
+  background: var(--accent-dim);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.btn-accent:hover { background: var(--accent); color: var(--bg); }
+.btn-danger { border-color: var(--crit); color: var(--crit); }
+.btn-danger:hover { background: var(--crit-bg); }

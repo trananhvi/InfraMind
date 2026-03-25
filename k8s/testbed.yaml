@@ -1,0 +1,340 @@
+# =============================================================================
+#  InfraMind — K8s End-to-End Testbed Manifests
+#  kubectl apply -f k8s/testbed.yaml
+#
+#  Covers every data stream in the diagram:
+#  Stream 1  Pods & workloads   → healthy, crashloop, deployment
+#  Stream 2  Nodes & resources  → node conditions (auto, no manifest needed)
+#  Stream 3  Events & conditions → OOMKilled, ImagePullBackOff, FailedScheduling, Evicted
+#  Stream 4  Metrics server     → cpu-stress, memory-stress
+#  Stream 5  Container logs     → log-errors (FATAL/panic patterns)
+# =============================================================================
+
+# ── Namespace ──────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: inframind-test
+  labels:
+    project: inframind
+    env: testbed
+
+---
+# ── ServiceAccount (Option B from diagram) ────────────────────────────────────
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: inframind-agent
+  namespace: inframind-test
+
+---
+# ── ClusterRole — read-only across all K8s resources ─────────────────────────
+# Matches "RBAC authorisation" box in the diagram.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: inframind-reader
+rules:
+  - apiGroups: [""]
+    resources:
+      - pods
+      - pods/log
+      - pods/status
+      - nodes
+      - events
+      - namespaces
+      - services
+      - endpoints
+      - persistentvolumeclaims
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: [deployments, daemonsets, statefulsets, replicasets]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: [jobs, cronjobs]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: [horizontalpodautoscalers]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: [pods, nodes]
+    verbs: ["get", "list"]
+
+---
+# ── ClusterRoleBinding ─────────────────────────────────────────────────────────
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: inframind-reader-binding
+subjects:
+  - kind: ServiceAccount
+    name: inframind-agent
+    namespace: inframind-test
+roleRef:
+  kind: ClusterRole
+  name: inframind-reader
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# =============================================================================
+# SCENARIO 1  ─  Healthy nginx pod   (Stream 1 baseline)
+# Expected:  phase=Running  restarts=0  pod_running=1 events only
+# =============================================================================
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-s1-healthy
+  namespace: inframind-test
+  labels: {scenario: healthy, stream: "1"}
+spec:
+  containers:
+    - name: nginx
+      image: nginx:alpine
+      ports: [{containerPort: 80}]
+      resources:
+        requests: {cpu: 50m,  memory: 32Mi}
+        limits:   {cpu: 100m, memory: 64Mi}
+      readinessProbe:
+        httpGet: {path: /, port: 80}
+        initialDelaySeconds: 5
+        periodSeconds: 10
+      livenessProbe:
+        httpGet: {path: /, port: 80}
+        initialDelaySeconds: 10
+        periodSeconds: 20
+
+---
+# =============================================================================
+# SCENARIO 2  ─  CrashLoop pod   (Streams 1 + 3 + 5)
+# Expected:  CrashLoopBackOff  restart_count→critical  log_error (FATAL/Traceback)
+# =============================================================================
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-s2-crashloop
+  namespace: inframind-test
+  labels: {scenario: crashloop, stream: "1-3-5"}
+spec:
+  containers:
+    - name: crasher
+      image: busybox:latest
+      command:
+        - sh
+        - -c
+        - |
+          echo "FATAL: simulated application startup failure"
+          echo "Traceback (most recent call last): crash in main()"
+          echo "panic: runtime error: nil pointer dereference"
+          sleep 2
+          exit 1
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits:   {cpu: 50m, memory: 32Mi}
+
+---
+# =============================================================================
+# SCENARIO 3  ─  OOMKilled pod   (Streams 1 + 3)
+# Expected:  exit_code=137  k8s_event OOMKilled  container_state
+# =============================================================================
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-s3-oomkill
+  namespace: inframind-test
+  labels: {scenario: oomkill, stream: "1-3"}
+spec:
+  containers:
+    - name: oom-eater
+      image: busybox:latest
+      command:
+        - sh
+        - -c
+        - |
+          echo "Allocating memory beyond limit (32Mi)..."
+          # writes 200MB → kernel OOMKills → exit 137
+          dd if=/dev/zero of=/tmp/mem bs=1M count=200 2>/dev/null
+          sleep 3600
+      resources:
+        requests: {cpu: 10m, memory: 8Mi}
+        limits:   {cpu: 50m, memory: 32Mi}   # intentionally tiny
+
+---
+# =============================================================================
+# SCENARIO 4  ─  Bad image   (Streams 1 + 3)
+# Expected:  ErrImagePull  ImagePullBackOff events immediately
+# =============================================================================
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-s4-badimage
+  namespace: inframind-test
+  labels: {scenario: imagepull-error, stream: "1-3"}
+spec:
+  containers:
+    - name: ghost
+      image: inframind/this-image-does-not-exist:v999
+      resources:
+        requests: {cpu: 10m, memory: 8Mi}
+
+---
+# =============================================================================
+# SCENARIO 5  ─  Unschedulable pod   (Stream 3)
+# Expected:  FailedScheduling k8s_event (requests >cluster capacity)
+# =============================================================================
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-s5-unschedulable
+  namespace: inframind-test
+  labels: {scenario: unschedulable, stream: "3"}
+spec:
+  containers:
+    - name: bigask
+      image: busybox:latest
+      command: ["sleep", "3600"]
+      resources:
+        requests: {cpu: "999", memory: 999Gi}  # impossible to schedule
+
+---
+# =============================================================================
+# SCENARIO 6  ─  CPU stress   (Stream 4 — metrics)
+# Expected:  cpu_millicores high (near 200m limit)
+# =============================================================================
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-s6-cpustress
+  namespace: inframind-test
+  labels: {scenario: cpu-stress, stream: "4"}
+spec:
+  containers:
+    - name: cpu-burner
+      image: busybox:latest
+      command:
+        - sh
+        - -c
+        - |
+          echo "Burning CPU..."
+          while true; do
+            dd if=/dev/zero of=/dev/null bs=4M count=50 2>/dev/null
+          done
+      resources:
+        requests: {cpu: 100m, memory: 16Mi}
+        limits:   {cpu: 200m, memory: 32Mi}
+
+---
+# =============================================================================
+# SCENARIO 7  ─  Memory stress   (Stream 4 — metrics)
+# Expected:  memory_mib approaching limit (stays just under to avoid OOM)
+# =============================================================================
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-s7-memstress
+  namespace: inframind-test
+  labels: {scenario: mem-stress, stream: "4"}
+spec:
+  containers:
+    - name: mem-holder
+      image: busybox:latest
+      command:
+        - sh
+        - -c
+        - |
+          echo "Allocating 50Mi and holding..."
+          dd if=/dev/zero of=/tmp/blob bs=1M count=50 2>/dev/null
+          echo "Held. Sleeping."
+          sleep 3600
+      resources:
+        requests: {cpu: 10m,  memory: 32Mi}
+        limits:   {cpu: 50m,  memory: 96Mi}
+
+---
+# =============================================================================
+# SCENARIO 8  ─  Log error patterns   (Stream 5)
+# Expected:  log_error events matching FATAL / out of memory / connection refused
+# =============================================================================
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-s8-logerrors
+  namespace: inframind-test
+  labels: {scenario: log-errors, stream: "5"}
+spec:
+  restartPolicy: OnFailure
+  containers:
+    - name: logger
+      image: busybox:latest
+      command:
+        - sh
+        - -c
+        - |
+          # emit a stream of recognisable error patterns then exit
+          echo "[ERROR] connection refused: dial tcp 10.0.0.1:5432"
+          sleep 1
+          echo "[FATAL] context deadline exceeded after 30s"
+          sleep 1
+          echo "panic: runtime error: invalid memory address"
+          sleep 1
+          echo "out of memory: kill process 42"
+          sleep 1
+          echo "Traceback (most recent call last): File app.py line 88"
+          sleep 2
+          exit 1
+      resources:
+        requests: {cpu: 10m, memory: 8Mi}
+
+---
+# =============================================================================
+# SCENARIO 9  ─  Healthy Deployment 3 replicas   (Stream 1 workloads)
+# Expected:  3x pod_running=1  no warn/critical
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-s9-deployment
+  namespace: inframind-test
+  labels: {scenario: healthy-deployment, stream: "1"}
+spec:
+  replicas: 3
+  selector:
+    matchLabels: {app: test-web}
+  template:
+    metadata:
+      labels: {app: test-web, scenario: healthy-deployment}
+    spec:
+      containers:
+        - name: web
+          image: nginx:alpine
+          ports: [{containerPort: 80}]
+          resources:
+            requests: {cpu: 20m,  memory: 16Mi}
+            limits:   {cpu: 50m,  memory: 32Mi}
+          readinessProbe:
+            httpGet: {path: /, port: 80}
+            initialDelaySeconds: 3
+            periodSeconds: 10
+
+---
+# =============================================================================
+# SCENARIO 10  ─  Failing readiness probe   (Stream 1)
+# Expected:  readiness_probe warn events  pod never becomes Ready
+# =============================================================================
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-s10-badprobe
+  namespace: inframind-test
+  labels: {scenario: bad-probe, stream: "1"}
+spec:
+  containers:
+    - name: no-server
+      image: busybox:latest
+      command: ["sleep", "3600"]
+      readinessProbe:
+        httpGet: {path: /healthz, port: 8080}   # nothing listening on 8080
+        initialDelaySeconds: 5
+        periodSeconds: 10
+        failureThreshold: 3
+      resources:
+        requests: {cpu: 10m, memory: 8Mi}
