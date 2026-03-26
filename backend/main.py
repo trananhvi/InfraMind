@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from core        import config_store
 from core.models import bus
-from orchestrator.ai import diagnose, correlate
+from orchestrator.ai import diagnose, correlate, ask_issue, ask_stack
 
 log = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(name)s  %(message)s")
@@ -175,6 +175,53 @@ def approve_fix(issue_id: str, body: ApproveBody):
     # For now: log and acknowledge
     log.info(f"APPROVED fix '{body.fix}' for issue {issue_id} on {issue.entity}")
     return {"ok": True, "message": f"Fix '{body.fix}' queued for execution"}
+
+
+# ── Issue follow-up Q&A ──────────────────────────────────────────────────────
+class AskIssueBody(BaseModel):
+    question: str
+    history: list[dict] = []
+
+@app.post("/api/issues/{issue_id}/ask")
+def issue_ask(issue_id: str, body: AskIssueBody):
+    issue = bus.get_issue(issue_id)
+    if not issue:
+        raise HTTPException(404, "Issue not found")
+    answer, ai_used = ask_issue(
+        question=body.question,
+        entity=issue.entity,
+        metric=issue.metric,
+        value=issue.value,
+        tags=issue.tags,
+        raw=issue.raw,
+        diagnosis=getattr(issue, "diagnosis", ""),
+        history=body.history,
+    )
+    return {"answer": answer, "ai_used": ai_used}
+
+
+# ── Stack-level Q&A ─────────────────────────────────────────────────────────
+class AskStackBody(BaseModel):
+    question: str
+    history: list[dict] = []
+
+@app.post("/api/stacks/{stack_id}/ask")
+def stack_ask(stack_id: str, body: AskStackBody):
+    if stack_id not in AGENTS:
+        raise HTTPException(404, "Unknown stack")
+    dashboard = AGENTS[stack_id].get_dashboard()
+    answer, ai_used = ask_stack(
+        question=body.question,
+        stack_id=stack_id,
+        metrics=dashboard.get("metrics", {}),
+        issues_summary=[
+            {"severity": i.get("severity"), "entity": i.get("entity"),
+             "metric": i.get("metric"), "value": i.get("value")}
+            for i in dashboard.get("issues", [])[:10]
+        ],
+        history=body.history,
+    )
+    return {"answer": answer, "ai_used": ai_used}
 
 
 # ── Global config (AI settings shared across all stacks) ─────────────────────
