@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useQuery } from 'react-query'
 import { LineChart, Line, ResponsiveContainer, Tooltip, XAxis } from 'recharts'
 import { useStore } from '../../store'
@@ -75,6 +75,27 @@ function IssueRow({ issue }: { issue: Issue }) {
 
 export function DashboardPanel() {
   const activeStack = useStore(s => s.activeStack)
+  const [chatHistory, setChatHistory] = useState<{role:string;content:string}[]>([])
+  const [chatInput, setChatInput]     = useState('')
+  const [chatLoading, setChatLoading] = useState(false)
+  const [prevStack, setPrevStack]     = useState(activeStack)
+  if (activeStack !== prevStack) { setChatHistory([]); setChatInput(''); setPrevStack(activeStack) }
+
+  async function sendChat() {
+    const q = chatInput.trim()
+    if (!q) return
+    setChatInput('')
+    const newHistory = [...chatHistory, { role: 'user', content: q }]
+    setChatHistory(newHistory)
+    setChatLoading(true)
+    try {
+      const res = await api.stacks.ask(activeStack, q, chatHistory)
+      setChatHistory(h => [...h, { role: 'assistant', content: res.answer }])
+    } catch {
+      setChatHistory(h => [...h, { role: 'assistant', content: 'Failed to get response.' }])
+    }
+    setChatLoading(false)
+  }
 
   const { data, isLoading, error } = useQuery(
     ['dashboard', activeStack],
@@ -181,6 +202,52 @@ export function DashboardPanel() {
           </div>
         </div>
       )}
+
+      {/* Stack Q&A */}
+      <div>
+        <div className="section-label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          Ask AI about this stack
+          <span className="badge badge-ai">Claude</span>
+        </div>
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14 }}>
+          {chatHistory.map((m, i) => (
+            <div key={i} style={{
+              padding: '8px 12px',
+              borderRadius: 'var(--radius-sm)',
+              fontSize: 12,
+              lineHeight: 1.6,
+              fontFamily: m.role === 'user' ? 'var(--font-mono)' : 'inherit',
+              background: m.role === 'user' ? 'var(--bg-hover)' : 'rgba(0,212,255,.04)',
+              border: `1px solid ${m.role === 'user' ? 'var(--border)' : 'var(--accent-dim)'}`,
+              color: 'var(--text)',
+              whiteSpace: 'pre-wrap',
+            }}>
+              {m.content}
+            </div>
+          ))}
+          {chatLoading && (
+            <div style={{ fontSize: 11, color: 'var(--text-dim)', fontFamily: 'var(--font-mono)' }}>
+              Thinking...
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input
+              type="text"
+              placeholder={`Ask about ${activeStack.toUpperCase()}...`}
+              value={chatInput}
+              onChange={e => setChatInput(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && sendChat()}
+              disabled={chatLoading}
+              style={{ flex: 1 }}
+            />
+            <button className="btn btn-accent" onClick={sendChat}
+              disabled={chatLoading || !chatInput.trim()}
+              style={{ padding: '6px 14px', flexShrink: 0 }}>
+              Ask
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

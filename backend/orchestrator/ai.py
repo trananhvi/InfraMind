@@ -144,6 +144,121 @@ Rules:
             False,
         )
 
+def ask_issue(
+    question: str,
+    entity: str,
+    metric: str,
+    value: float,
+    tags: list[str],
+    raw: dict,
+    diagnosis: str = "",
+    history: list[dict] | None = None,
+) -> tuple[str, bool]:
+    """Follow-up Q&A about a specific issue. Returns (answer, ai_used)."""
+    api_key = get_anthropic_key()
+    if not api_key:
+        return (
+            f"[MOCK] You asked: \"{question}\"\n\n"
+            f"To get real AI answers, configure your Anthropic API key in global settings.",
+            False,
+        )
+    try:
+        import anthropic
+        client = anthropic.Anthropic(api_key=api_key)
+
+        hist_lines = ""
+        if history:
+            hist_lines = "\n".join(
+                f"  {m['role']}: {m['content']}" for m in history[-6:]
+            )
+
+        prompt = f"""You are InfraMind, an AI infrastructure assistant.
+The user is asking a follow-up question about this issue:
+
+Issue:
+  entity:    {entity}
+  metric:    {metric}
+  value:     {value}
+  tags:      {tags}
+  raw:       {json.dumps(raw, default=str)[:400]}
+
+Prior diagnosis:
+  {diagnosis or '(none)'}
+
+{"Conversation so far:" + chr(10) + hist_lines if hist_lines else ""}
+
+User question: {question}
+
+Answer concisely in plain text (2-4 sentences). Be specific and actionable."""
+
+        msg = client.messages.create(
+            model="claude-sonnet-4-20250514",
+            max_tokens=400,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        return (msg.content[0].text.strip(), True)
+    except Exception as e:
+        log.warning(f"ask_issue failed: {e}")
+        return (f"AI request failed: {e}", False)
+
+
+def ask_stack(
+    question: str,
+    stack_id: str,
+    metrics: dict,
+    issues_summary: list[dict],
+    history: list[dict] | None = None,
+) -> tuple[str, bool]:
+    """Stack-level Q&A. Returns (answer, ai_used)."""
+    api_key = get_anthropic_key()
+    if not api_key:
+        return (
+            f"[MOCK] You asked: \"{question}\"\n\n"
+            f"To get real AI answers, configure your Anthropic API key in global settings.",
+            False,
+        )
+    try:
+        import anthropic
+        client = anthropic.Anthropic(api_key=api_key)
+
+        issues_text = "\n".join(
+            f"  [{i.get('severity','?').upper()}] {i.get('entity','')} "
+            f"{i.get('metric','')}={i.get('value','')}"
+            for i in issues_summary[:10]
+        ) or "  (no active issues)"
+
+        hist_lines = ""
+        if history:
+            hist_lines = "\n".join(
+                f"  {m['role']}: {m['content']}" for m in history[-6:]
+            )
+
+        prompt = f"""You are InfraMind, an AI infrastructure assistant.
+The user is asking about the {stack_id.upper()} stack.
+
+Current metrics:
+  {json.dumps(metrics, default=str)[:500]}
+
+Active issues:
+{issues_text}
+
+{"Conversation so far:" + chr(10) + hist_lines if hist_lines else ""}
+
+User question: {question}
+
+Answer concisely in plain text (2-4 sentences). Be specific and actionable."""
+
+        msg = client.messages.create(
+            model="claude-sonnet-4-20250514",
+            max_tokens=400,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        return (msg.content[0].text.strip(), True)
+    except Exception as e:
+        log.warning(f"ask_stack failed: {e}")
+        return (f"AI request failed: {e}", False)
+
+
 def correlate(events: list[dict]) -> str:
     """Cross-stack correlation — given N events, find the root cause chain."""
     api_key = get_anthropic_key()

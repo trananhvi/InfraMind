@@ -9,9 +9,12 @@ export function IssueDrawer() {
   const [loading, setLoading]     = useState(false)
   const [approving, setApproving] = useState<string | null>(null)
   const [approved, setApproved]   = useState<string | null>(null)
+  const [chatHistory, setChatHistory] = useState<{role:string;content:string}[]>([])
+  const [chatInput, setChatInput]     = useState('')
+  const [chatLoading, setChatLoading] = useState(false)
 
   useEffect(() => {
-    if (!drawerIssue) { setDiagnosis(null); return }
+    if (!drawerIssue) { setDiagnosis(null); setChatHistory([]); return }
     setLoading(true)
     setApproved(null)
     api.issues.diagnose(drawerIssue.id)
@@ -30,6 +33,22 @@ export function IssueDrawer() {
       setApproved(fix)
     } catch {}
     setApproving(null)
+  }
+
+  async function sendChat() {
+    const q = chatInput.trim()
+    if (!q || !drawerIssue) return
+    setChatInput('')
+    const newHistory = [...chatHistory, { role: 'user', content: q }]
+    setChatHistory(newHistory)
+    setChatLoading(true)
+    try {
+      const res = await api.issues.ask(drawerIssue.id, q, chatHistory)
+      setChatHistory(h => [...h, { role: 'assistant', content: res.answer }])
+    } catch {
+      setChatHistory(h => [...h, { role: 'assistant', content: 'Failed to get response.' }])
+    }
+    setChatLoading(false)
   }
 
   const sev = drawerIssue.severity
@@ -183,6 +202,57 @@ export function IssueDrawer() {
               </div>
             </section>
           )}
+
+          {/* Follow-up chat */}
+          {chatHistory.length > 0 && (
+            <section>
+              <div className="section-label">Follow-up</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {chatHistory.map((m, i) => (
+                  <div key={i} style={{
+                    padding: '8px 12px',
+                    borderRadius: 'var(--radius-sm)',
+                    fontSize: 12,
+                    lineHeight: 1.6,
+                    fontFamily: m.role === 'user' ? 'var(--font-mono)' : 'inherit',
+                    background: m.role === 'user' ? 'var(--bg-hover)' : 'rgba(0,212,255,.04)',
+                    border: `1px solid ${m.role === 'user' ? 'var(--border)' : 'var(--accent-dim)'}`,
+                    color: 'var(--text)',
+                    whiteSpace: 'pre-wrap',
+                  }}>
+                    {m.content}
+                  </div>
+                ))}
+                {chatLoading && (
+                  <div style={{ fontSize: 11, color: 'var(--text-dim)', fontFamily: 'var(--font-mono)' }}>
+                    Thinking…<span style={{ animation: 'blink 1s step-end infinite' }}>_</span>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* Chat input pinned to bottom */}
+        <div style={{
+          padding: '12px 20px',
+          borderTop: '1px solid var(--border)',
+          display: 'flex',
+          gap: 8,
+        }}>
+          <input
+            type="text"
+            placeholder="Ask a follow-up question..."
+            value={chatInput}
+            onChange={e => setChatInput(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && sendChat()}
+            disabled={chatLoading}
+            style={{ flex: 1 }}
+          />
+          <button className="btn btn-accent" onClick={sendChat} disabled={chatLoading || !chatInput.trim()}
+            style={{ padding: '6px 14px', flexShrink: 0 }}>
+            Ask
+          </button>
         </div>
       </aside>
     </>

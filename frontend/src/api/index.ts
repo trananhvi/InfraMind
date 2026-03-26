@@ -25,10 +25,14 @@ export const api = {
     config:    (id: string)             => get<StackConfig>(`/stacks/${id}/config`),
     saveConfig:(id: string, d: Record<string, string>) => post<{ok:boolean; message:string}>(`/stacks/${id}/config`, d),
     testConn:  (id: string)             => post<{ok:boolean; message:string}>(`/stacks/${id}/test`, {}),
+    ask:       (id: string, question: string, history: {role:string;content:string}[]) =>
+                 post<{answer:string; ai_used:boolean}>(`/stacks/${id}/ask`, { question, history }),
   },
   issues: {
     diagnose: (id: string)              => get<DiagnosisResponse>(`/issues/${id}/diagnose`),
     approve:  (id: string, fix: string) => post<{ok:boolean}>(`/issues/${id}/approve`, { fix }),
+    ask:      (id: string, question: string, history: {role:string;content:string}[]) =>
+                post<{answer:string; ai_used:boolean}>(`/issues/${id}/ask`, { question, history }),
   },
   agent: {
     run: (stack: string)                => post<{ok:boolean}>(`/agent/run`, { stack }),
